@@ -1,0 +1,691 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{caption}
+
+\geometry{margin=2.2cm}
+\setstretch{1.2}
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue}
+
+\definecolor{codebg}{RGB}{247,247,247}
+\definecolor{codecomment}{RGB}{0,110,70}
+\definecolor{codekeyword}{RGB}{0,0,150}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+  keywordstyle=\color{codekeyword}\bfseries,
+  commentstyle=\color{codecomment},
+  showstringspaces=false
+}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection.}{0.5em}{}
+
+\newcommand{\placeholderfigure}[3]{
+\begin{figure}[H]
+  \centering
+  \fbox{
+    \begin{minipage}[c][#2][c]{#1}
+      \centering
+      \vspace{0.3cm}
+      #3
+      \vspace{0.3cm}
+    \end{minipage}
+  }
+\end{figure}
+}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{0.5cm}
+
+  {\Large \textbf{ĐẠI HỌC QUỐC GIA HÀ NỘI}}\\[0.2cm]
+  {\Large \textbf{TRƯỜNG ĐẠI HỌC CÔNG NGHỆ}}\\[1.2cm]
+
+  \placeholderfigure{0.30\textwidth}{4.0cm}{
+    \textbf{Vị trí logo trường}\\
+    Bạn thay bằng file ảnh sau
+  }
+
+  \vspace{1.0cm}
+  {\Large \textbf{LẬP TRÌNH ROBOT VỚI ROS}}\\[0.4cm]
+  {\Large \textbf{BÁO CÁO DỰ ÁN GIỮA KÌ}}\\[0.8cm]
+
+  {\large \textbf{Chủ đề:} Mô hình robot di động 3 bánh omni tích hợp tay máy 2 bậc tự do\\
+  và các cảm biến trong ROS 2/Gazebo}\\[1.8cm]
+
+  \begin{tabular}{p{5cm}p{8cm}}
+    \textbf{Sinh viên thực hiện:} & \dotfill \\
+    \textbf{Mã sinh viên:} & \dotfill \\
+    \textbf{Lớp:} & \dotfill \\
+    \textbf{Giảng viên phụ trách:} & \dotfill \\
+  \end{tabular}
+
+  \vfill
+  {\large Hà Nội, tháng 4 năm 2026}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Mở đầu}
+\subsection{Bối cảnh đề tài}
+Trong các hệ robot dịch vụ và robot nghiên cứu hiện đại, nhu cầu tích hợp nhiều khối chức năng trên cùng một nền tảng là rất phổ biến. Một hệ robot không chỉ cần khả năng di chuyển mà còn cần tay máy để thao tác, cảm biến để nhận biết môi trường, và phần mềm mô phỏng để đánh giá trước khi triển khai thực nghiệm. ROS 2 kết hợp cùng Gazebo cung cấp một môi trường phù hợp để xây dựng, kiểm thử và đánh giá các thành phần này một cách đồng bộ.
+
+Đề tài của nhóm tập trung xây dựng một package ROS 2 mô tả đầy đủ một robot di động 3 bánh omni có tích hợp tay máy 2 bậc tự do, cảm biến LiDAR, camera và IMU. Hệ thống được mô phỏng trong Gazebo, đồng thời hỗ trợ quan sát dữ liệu cảm biến qua RViz và công cụ ROS 2.
+
+\subsection{Mục tiêu thực hiện}
+Các mục tiêu chính của bài toán gồm:
+
+\begin{itemize}
+  \item Xây dựng mô hình robot bằng URDF/Gazebo, bao gồm thân xe, bánh, tay máy và cảm biến.
+  \item Thiết kế các node điều khiển cho đế di động, tay máy và khối giám sát cảm biến.
+  \item Tạo môi trường mô phỏng hình chữ nhật có vật cản để kiểm tra cảm biến.
+  \item Tổ chức package sạch, dễ build, dễ launch và phù hợp để nộp bài qua GitHub.
+  \item Trình bày báo cáo chi tiết về cơ khí, URDF, cảm biến, động học và phần mềm điều khiển.
+\end{itemize}
+
+\subsection{Hướng tiếp cận}
+Đề tài được triển khai theo hướng chia thành bốn khối chính:
+
+\begin{itemize}
+  \item Khối mô hình cơ khí và URDF: mô tả thân xe, bánh xe, tay máy và các frame liên kết.
+  \item Khối cảm biến: mô phỏng LiDAR, camera, IMU bằng các plugin Gazebo ROS.
+  \item Khối điều khiển: điều khiển đế theo chế độ tự động và thủ công, điều khiển tay máy theo quỹ đạo.
+  \item Khối hiển thị và kiểm thử: Gazebo, RViz, topic monitor và world có chướng ngại vật.
+\end{itemize}
+
+\placeholderfigure{0.85\textwidth}{5.0cm}{
+  \textbf{Hình 1. Sơ đồ tổng quan hệ thống}\\
+  Bạn có thể thay bằng sơ đồ khối của robot, các node ROS 2, topic và cảm biến
+}
+
+\section{Hướng tiến cận thực hiện}
+\subsection{Quy trình phát triển}
+Quá trình xây dựng hệ thống được thực hiện tuần tự theo các bước sau:
+
+\begin{enumerate}
+  \item Xác định cấu hình robot mong muốn: đế 3 bánh omni, tay máy 2 khớp, camera, LiDAR, IMU.
+  \item Dựng hình học cơ bản và thiết lập cây frame trong URDF.
+  \item Bổ sung plugin Gazebo cho chuyển động đế, tay máy và cảm biến.
+  \item Viết các node điều khiển và node giám sát topic.
+  \item Tạo world kiểm thử, cấu hình RViz và hoàn thiện launch file.
+  \item Dọn cấu trúc package, viết README và báo cáo.
+\end{enumerate}
+
+\subsection{Tiêu chí hoàn thành}
+Hệ thống được xem là đạt yêu cầu khi:
+
+\begin{itemize}
+  \item Robot spawn được trong Gazebo và hiển thị đúng trong RViz.
+  \item Đế robot di chuyển theo quỹ đạo tự động hoặc nhận lệnh \texttt{Twist} từ bàn phím.
+  \item Tay máy 2 khớp có thể chạy quỹ đạo mẫu.
+  \item LiDAR, camera, IMU publish dữ liệu ra topic ROS 2.
+  \item Package có thể build từ đầu và launch bằng số lệnh tối thiểu.
+\end{itemize}
+
+\section{Thiết kế cơ khí và mô hình 3D}
+\subsection{Mô tả tổng thể robot}
+Robot được thiết kế theo cấu trúc tích hợp gồm hai phần chính: đế di động và cụm tay máy. Phần đế đảm nhận nhiệm vụ di chuyển trong mặt phẳng; phần tay máy đặt phía trên giúp mô phỏng một hệ robot thao tác cơ bản. Cụm cảm biến được gắn trên mặt trên thân xe nhằm bảo đảm tầm quan sát tốt, đồng thời hạn chế bị tay máy che khuất.
+
+Về ngoại hình, thân robot được chọn dạng tròn thay vì đa giác. Lý do là thân tròn giúp bố trí sensor phía trên gọn và trực quan hơn, giảm cảm giác vướng góc khi quay, đồng thời làm mô hình gần hơn với các robot dịch vụ và robot nghiên cứu thực tế.
+
+\subsection{Dạng robot, động học, kích thước}
+Robot sử dụng cấu hình 3 bánh omni bố trí tam giác đều. Đây là cấu hình cho phép tạo chuyển động phẳng linh hoạt và phù hợp với yêu cầu mô phỏng một nền tảng di động đa hướng. Trong package hiện tại, chuyển động được hiện thực bằng plugin \texttt{gazebo\_ros\_planar\_move}, nên robot nhận trực tiếp lệnh \texttt{Twist} và chuyển động như một nền tảng holonomic.
+
+Một số kích thước đặc trưng rút ra từ URDF:
+
+\begin{itemize}
+  \item bán kính thân ngoài xấp xỉ $0.205~m$,
+  \item chiều cao thân chính xấp xỉ $0.10~m$,
+  \item khoảng cách từ tâm robot đến bánh trước $L \approx 0.255~m$,
+  \item vị trí bánh trái/phải đối xứng qua trục $x$ tại $(x,y)=(-0.155,\pm0.235)$ m,
+  \item tay máy được gắn trên trụ mast đặt trên \texttt{top\_plate}.
+\end{itemize}
+
+\subsection{Thiết kế trên SolidWorks hoặc mô hình hóa tương đương}
+Trong phạm vi bài giữa kì, mô hình hiện tại được tạo theo hướng tương đương CAD bằng URDF primitives kết hợp mesh STL cho bánh xe. Cách làm này cho phép mô tả được cấu trúc hình học của robot, bảo đảm hiển thị đúng trong Gazebo/RViz, giảm phụ thuộc vào bộ file CAD ngoài và thuận lợi khi cần chỉnh nhanh kích thước, vị trí joint hoặc cảm biến.
+
+\placeholderfigure{0.85\textwidth}{5.2cm}{
+  \textbf{Hình 2. Ảnh phối cảnh mô hình 3D tổng thể}\\
+  Chèn ảnh render hoặc ảnh chụp robot trong Gazebo/RViz
+}
+
+\placeholderfigure{0.85\textwidth}{5.2cm}{
+  \textbf{Hình 3. Hình chiếu kích thước chính}\\
+  Chèn ảnh có ghi kích thước hoặc hình từ phần mềm CAD
+}
+
+\subsection{Hệ trục tọa độ}
+Hệ tọa độ được tổ chức theo nguyên tắc cây liên kết chuẩn trong ROS:
+
+\begin{itemize}
+  \item \texttt{base\_footprint}: gốc tọa độ phẳng của robot.
+  \item \texttt{base\_link}: frame chính của thân robot.
+  \item \texttt{wheel\_front}, \texttt{wheel\_left}, \texttt{wheel\_right}: frame các bánh.
+  \item \texttt{mast\_link}, \texttt{link1}, \texttt{elbow\_link}, \texttt{link2}, \texttt{tool\_link}: frame cụm tay máy.
+  \item \texttt{lidar\_front\_link}, \texttt{camera\_link}, \texttt{imu\_link}: frame cảm biến.
+\end{itemize}
+
+\begin{lstlisting}[language=XML, caption={Khung gốc của hệ robot}]
+<link name="base_footprint"/>
+
+<joint name="base_footprint_joint" type="fixed">
+  <parent link="base_footprint"/>
+  <child link="base_link"/>
+  <origin xyz="0 0 0.10"/>
+</joint>
+\end{lstlisting}
+
+\placeholderfigure{0.80\textwidth}{5.0cm}{
+  \textbf{Hình 4. Sơ đồ cây TF của robot}\\
+  Có thể chèn ảnh từ RViz hoặc rqt\_tf\_tree
+}
+
+\section{Mô hình URDF và cấu trúc liên kết}
+\subsection{Cấu trúc link và joint}
+URDF của robot được tổ chức thành ba nhánh chính: nhánh thân và bánh xe, nhánh tay máy và nhánh cảm biến. Về mặt logic, \texttt{base\_link} là nút trung tâm, từ đó nối tới các bánh xe, \texttt{top\_plate} và cụm sensor. Từ \texttt{top\_plate}, một trụ \texttt{mast\_link} nâng tay máy lên khỏi thân để bảo đảm vùng làm việc rõ ràng.
+
+\subsection{Mô tả các khớp}
+Các khớp trong hệ thống được chia làm hai nhóm:
+
+\begin{itemize}
+  \item khớp cố định: nối thân với cảm biến, thân với đế trên, thân với mast,
+  \item khớp chuyển động: ba khớp quay bánh xe, hai khớp của tay máy.
+\end{itemize}
+
+Khớp tay máy:
+
+\begin{itemize}
+  \item \texttt{joint1}: quay quanh trục $z$, đóng vai trò xoay toàn bộ cánh tay quanh phương thẳng đứng.
+  \item \texttt{joint2}: quay quanh trục $y$, thực hiện chuyển động nâng hạ khâu 2.
+\end{itemize}
+
+\begin{lstlisting}[language=XML, caption={Hai khớp quay của tay máy}]
+<joint name="joint1" type="revolute">
+  <parent link="mast_link"/>
+  <child link="link1"/>
+  <origin xyz="0 0 0.20"/>
+  <axis xyz="0 0 1"/>
+  <limit lower="-3.14" upper="3.14" effort="30.0" velocity="1.5"/>
+</joint>
+
+<joint name="joint2" type="revolute">
+  <parent link="elbow_link"/>
+  <child link="link2"/>
+  <origin xyz="0 0 0"/>
+  <axis xyz="0 1 0"/>
+  <limit lower="-1.57" upper="1.57" effort="25.0" velocity="1.5"/>
+</joint>
+\end{lstlisting}
+
+\subsection{Mô tả cảm biến trong URDF}
+Cảm biến được gắn thành các link riêng để dễ thiết lập frame đúng chuẩn, thuận tiện cho plugin Gazebo gắn theo từng link, và dễ mở rộng về sau khi cần thêm optical frame hoặc calibration frame. Camera hiện được đặt trên \texttt{sensor\_deck\_link}; IMU đặt gần tâm khối lượng; LiDAR đặt ở phía trước để phù hợp góc quét.
+
+\section{Mô tả chi tiết cảm biến LiDAR và Camera}
+\subsection{Cảm biến LiDAR}
+LiDAR được chọn loại 2D, quét mặt phẳng ngang với góc quét gần $360^\circ$. Trong Gazebo, LiDAR được hiện thực dưới dạng sensor \texttt{ray}, cấu hình với 360 mẫu quét, miền góc quét từ $-\pi$ đến $+\pi$, tầm đo tối đa $12.0~m$ và tần số cập nhật $10~Hz$.
+
+\begin{lstlisting}[language=XML, caption={Khối LiDAR trong Gazebo}]
+<gazebo reference="lidar_front_link">
+  <sensor name="front_lidar" type="ray">
+    <always_on>true</always_on>
+    <visualize>true</visualize>
+    <update_rate>10.0</update_rate>
+    <ray>
+      <scan>
+        <horizontal>
+          <samples>360</samples>
+          <resolution>1.0</resolution>
+          <min_angle>-3.14159</min_angle>
+          <max_angle>3.14159</max_angle>
+        </horizontal>
+      </scan>
+      <range>
+        <min>0.10</min>
+        <max>12.0</max>
+        <resolution>0.01</resolution>
+      </range>
+    </ray>
+  </sensor>
+</gazebo>
+\end{lstlisting}
+
+\subsection{Cảm biến Camera}
+Camera được đặt phía trên thân robot để có góc quan sát tương đối thoáng. Trong plugin Gazebo, camera sử dụng độ phân giải $640 \times 480$, trường nhìn ngang khoảng $1.396$ rad và publish ra hai topic chính là \texttt{/camera/image\_raw} và \texttt{/camera/camera\_info}.
+
+\begin{lstlisting}[language=XML, caption={Khối camera trong Gazebo}]
+<gazebo reference="camera_link">
+  <sensor name="front_camera" type="camera">
+    <always_on>true</always_on>
+    <visualize>true</visualize>
+    <update_rate>20.0</update_rate>
+    <camera>
+      <horizontal_fov>1.3962634</horizontal_fov>
+      <image>
+        <width>640</width>
+        <height>480</height>
+        <format>R8G8B8</format>
+      </image>
+    </camera>
+  </sensor>
+</gazebo>
+\end{lstlisting}
+
+\subsection{Ý nghĩa của việc tích hợp LiDAR và Camera}
+LiDAR và camera được tích hợp đồng thời để phục vụ hai nhóm thông tin bổ sung cho nhau. LiDAR cung cấp thông tin hình học và khoảng cách vật cản, trong khi camera cung cấp thông tin ảnh và bối cảnh trực quan của môi trường. Trong bài giữa kì, việc tích hợp đồng thời cũng chứng minh package đã hỗ trợ được nhiều luồng dữ liệu cảm biến trong cùng một mô hình.
+
+\section{Đoạn mã URDF tiêu biểu}
+\subsection{Ví dụ mô tả khớp quay của tay máy}
+\begin{lstlisting}[language=XML, caption={URDF mô tả joint1}]
+<joint name="joint1" type="revolute">
+  <parent link="mast_link"/>
+  <child link="link1"/>
+  <origin xyz="0 0 0.20"/>
+  <axis xyz="0 0 1"/>
+  <limit lower="-3.14" upper="3.14" effort="30.0" velocity="1.5"/>
+</joint>
+\end{lstlisting}
+
+\subsection{Ví dụ mô tả khớp phụ trợ của tay máy}
+Trong mô hình hiện tại không sử dụng khớp tịnh tiến; thay vào đó, phần chuyển vị trí được tạo bằng các khớp cố định và hình học giữa các link. Ví dụ, khâu trung gian \texttt{elbow\_link} được chèn vào để tạo hình học đúng vị trí bản lề pitch:
+
+\begin{lstlisting}[language=XML, caption={Khớp cố định nối link1 với elbow\_link}]
+<joint name="elbow_mount_joint" type="fixed">
+  <parent link="link1"/>
+  <child link="elbow_link"/>
+  <origin xyz="0.17 0 0"/>
+</joint>
+\end{lstlisting}
+
+\subsection{Ví dụ mô tả cảm biến LiDAR trong Gazebo}
+\begin{lstlisting}[language=XML, caption={Plugin LiDAR xuất topic /scan}]
+<plugin name="gazebo_ros_lidar" filename="libgazebo_ros_ray_sensor.so">
+  <ros>
+    <remapping>~/out:=scan</remapping>
+  </ros>
+  <output_type>sensor_msgs/LaserScan</output_type>
+  <frame_name>lidar_front_link</frame_name>
+</plugin>
+\end{lstlisting}
+
+\subsection{Ví dụ mô tả camera trong Gazebo}
+\begin{lstlisting}[language=XML, caption={Plugin camera xuất ảnh}]
+<plugin name="gazebo_ros_camera" filename="libgazebo_ros_camera.so">
+  <ros>
+    <namespace>/camera</namespace>
+    <remapping>image_raw:=image_raw</remapping>
+    <remapping>camera_info:=camera_info</remapping>
+  </ros>
+  <camera_name>camera</camera_name>
+  <frame_name>camera_link</frame_name>
+</plugin>
+\end{lstlisting}
+
+\subsection{Ví dụ mô tả plugin chuyển động trong Gazebo}
+\begin{lstlisting}[language=XML, caption={Plugin chuyển động phẳng của đế robot}]
+<plugin name="gazebo_ros_planar_move" filename="libgazebo_ros_planar_move.so">
+  <ros>
+    <remapping>cmd_vel:=cmd_vel</remapping>
+    <remapping>odom:=odom</remapping>
+  </ros>
+  <publish_odom>true</publish_odom>
+  <publish_odom_tf>true</publish_odom_tf>
+  <odometry_frame>odom</odometry_frame>
+  <robot_base_frame>base_link</robot_base_frame>
+</plugin>
+\end{lstlisting}
+
+\subsection{Ý nghĩa của các đoạn URDF/Gazebo trên}
+Các đoạn URDF và Gazebo tiêu biểu ở trên cho thấy hệ thống được mô tả theo đúng tinh thần ROS 2: mỗi thành phần cơ khí được ánh xạ thành link và joint, mỗi cảm biến được gắn vào một frame vật lý cụ thể, và mỗi khối chức năng trong Gazebo đều xuất ra topic ROS 2 chuẩn.
+
+\section{Mô tả Gazebo và cơ chế điều khiển}
+\subsection{Môi trường mô phỏng}
+World \texttt{test\_rect.world} là một môi trường hình chữ nhật có bốn tường bao và một số chướng ngại vật dạng hộp và hình trụ. Các vật cản được bố trí đủ xa khỏi quỹ đạo hình chữ nhật trung tâm để robot có thể chạy thử cảm biến mà không va vào tường ngay từ đầu.
+
+\begin{itemize}
+  \item tường bắc nam dài $26~m$,
+  \item tường đông tây dài $16.2~m$,
+  \item có ít nhất 5 chướng ngại vật tĩnh với màu sắc khác nhau.
+\end{itemize}
+
+\placeholderfigure{0.85\textwidth}{5.5cm}{
+  \textbf{Hình 5. World hình chữ nhật trong Gazebo}\\
+  Chèn ảnh toàn cảnh môi trường mô phỏng
+}
+
+\subsection{Cơ chế điều khiển chuyển động}
+Hệ đế robot nhận lệnh chuyển động dưới dạng \texttt{geometry\_msgs/Twist}. Trong mô phỏng:
+
+\begin{itemize}
+  \item node điều khiển đế publish ra \texttt{/cmd\_vel},
+  \item plugin \texttt{gazebo\_ros\_planar\_move} nhận topic này,
+  \item Gazebo cập nhật vị trí và vận tốc của robot trong mặt phẳng.
+\end{itemize}
+
+Node điều khiển đế hỗ trợ hai mode:
+
+\begin{itemize}
+  \item \texttt{auto}: chạy chuỗi đi thẳng và quay để tạo quỹ đạo hình chữ nhật.
+  \item \texttt{manual}: nhận lệnh bàn phím từ \texttt{/cmd\_vel\_input}.
+\end{itemize}
+
+\subsection{Phân tích động học di chuyển}
+Về lý thuyết, robot 3 bánh omni là một robot holonomic trong mặt phẳng. Ta ký hiệu:
+
+\[
+\mathbf{v} =
+\begin{bmatrix}
+v_x \\
+v_y \\
+\omega
+\end{bmatrix}
+\]
+
+với $v_x$, $v_y$ là vận tốc tịnh tiến theo hai trục thân robot và $\omega$ là vận tốc quay quanh trục đứng. Với bánh thứ $i$ đặt tại góc $\alpha_i$ và cách tâm một khoảng $L$, tốc độ góc bánh là:
+
+\[
+\dot{\phi}_i =
+\frac{1}{r}
+\left(
+-\sin(\alpha_i)\,v_x
++\cos(\alpha_i)\,v_y
++L\,\omega
+\right)
+\]
+
+Trong robot hiện tại:
+
+\[
+L \approx 0.255~m,\qquad
+\alpha_1 = 0,\qquad
+\alpha_2 = \frac{2\pi}{3},\qquad
+\alpha_3 = -\frac{2\pi}{3}
+\]
+
+Nên ma trận động học thuận là:
+
+\[
+\begin{bmatrix}
+\dot{\phi}_1 \\
+\dot{\phi}_2 \\
+\dot{\phi}_3
+\end{bmatrix}
+=
+\frac{1}{r}
+\begin{bmatrix}
+0 & 1 & L \\
+-\frac{\sqrt{3}}{2} & -\frac{1}{2} & L \\
+\frac{\sqrt{3}}{2} & -\frac{1}{2} & L
+\end{bmatrix}
+\begin{bmatrix}
+v_x \\
+v_y \\
+\omega
+\end{bmatrix}
+\]
+
+Trong bài hiện tại, mô hình lực học từng bánh chưa được triển khai; tuy nhiên phần động học này vẫn là cơ sở đúng để giải thích cấu hình 3 bánh omni và cách robot có thể tạo ra chuyển động phẳng.
+
+\subsection{Đoạn mã điều khiển chuyển động tiêu biểu}
+\begin{lstlisting}[language=Python, caption={Node base controller ở chế độ auto}]
+phase_kind, phase_duration, linear_x, angular_z = self.square_sequence[self.phase_index]
+msg = Twist()
+if phase_kind == "move":
+    msg.linear.x = linear_x
+elif phase_kind == "rotate":
+    msg.angular.z = angular_z
+self.publisher.publish(msg)
+\end{lstlisting}
+
+\subsection{Cơ chế điều khiển tay máy}
+Tay máy được điều khiển bằng \texttt{trajectory\_msgs/JointTrajectory}. Khi không có lệnh ngoài, node điều khiển tay máy sẽ phát một chuỗi tư thế mẫu để dễ quan sát trong Gazebo. Khi có lệnh ngoài trên \texttt{/arm\_controller/target}, node chuyển sang điều khiển theo mục tiêu người dùng gửi.
+
+\begin{lstlisting}[language=Python, caption={Đoạn mã phát trajectory cho tay máy}]
+msg = JointTrajectory()
+msg.joint_names = ["joint1", "joint2"]
+
+point = JointTrajectoryPoint()
+point.positions = [joint1, joint2]
+point.time_from_start.sec = int(duration)
+point.time_from_start.nanosec = int((duration - int(duration)) * 1e9)
+msg.points = [point]
+self.publisher.publish(msg)
+\end{lstlisting}
+
+\section{Mô tả cảm biến IMU}
+\subsection{Vai trò của IMU trong hệ thống}
+Trong mô hình hiện tại, IMU là cảm biến nội tại quan trọng nhất của robot. Không giống LiDAR hay camera cung cấp thông tin môi trường bên ngoài, IMU phản ánh chính trạng thái chuyển động của thân robot thông qua vận tốc góc, gia tốc tuyến tính và tư thế quay. Điều này rất hữu ích khi kiểm tra robot có thực sự quay, tăng tốc hoặc giữ ổn định đúng như lệnh điều khiển hay không.
+
+\subsection{Nguyên lý dữ liệu của IMU}
+IMU trong ROS 2 xuất message \texttt{sensor\_msgs/Imu}, gồm ba nhóm dữ liệu chính:
+
+\begin{itemize}
+  \item \texttt{orientation}: tư thế quay của cảm biến, thường ở dạng quaternion,
+  \item \texttt{angular\_velocity}: vận tốc góc quanh các trục $x, y, z$,
+  \item \texttt{linear\_acceleration}: gia tốc tuyến tính theo các trục $x, y, z$.
+\end{itemize}
+
+Khi robot đứng yên trên mặt phẳng, thành phần dễ quan sát nhất là:
+
+\[
+a_z \approx 9.8~m/s^2
+\]
+
+đây chính là gia tốc trọng trường. Khi robot quay tại chỗ, thành phần thay đổi rõ nhất thường là:
+
+\[
+\omega_z \neq 0
+\]
+
+\subsection{Thiết lập IMU trong Gazebo}
+IMU được đặt gần tâm thân robot để phản ánh chuyển động của toàn hệ tốt hơn. Trong file URDF, cảm biến này được mô tả bằng \texttt{imu\_link} và plugin Gazebo tương ứng:
+
+\begin{lstlisting}[language=XML, caption={IMU trong URDF và plugin Gazebo}]
+<gazebo reference="imu_link">
+  <sensor name="imu_sensor" type="imu">
+    <always_on>true</always_on>
+    <update_rate>100.0</update_rate>
+    <plugin name="gazebo_ros_imu" filename="libgazebo_ros_imu_sensor.so">
+      <ros>
+        <namespace>/imu</namespace>
+        <remapping>~/out:=data</remapping>
+      </ros>
+    </plugin>
+  </sensor>
+</gazebo>
+\end{lstlisting}
+
+Cấu hình trên cho phép xuất dữ liệu ra topic:
+
+\begin{verbatim}
+/imu/data
+\end{verbatim}
+
+với tần số khoảng $100~Hz$ trong mô phỏng hiện tại.
+
+\subsection{Cách kiểm tra IMU}
+IMU có thể được kiểm tra bằng các lệnh ROS 2 cơ bản:
+
+\begin{verbatim}
+ros2 topic hz /imu/data
+ros2 topic echo /imu/data --once
+\end{verbatim}
+
+\begin{itemize}
+  \item \texttt{ros2 topic hz} cho biết cảm biến có đang publish ổn định hay không.
+  \item \texttt{ros2 topic echo} cho phép xem trực tiếp dữ liệu của cảm biến.
+\end{itemize}
+
+Trong quá trình kiểm thử của hệ hiện tại, topic IMU đã cho tần số gần $100~Hz$. Khi robot đứng yên, \texttt{linear\_acceleration.z} xấp xỉ $9.8$, còn các thành phần \texttt{angular\_velocity} rất nhỏ. Điều này phù hợp với hành vi vật lý mong đợi.
+
+\subsection{Ý nghĩa của IMU đối với hướng phát triển}
+Trong phiên bản hiện tại, IMU phục vụ mục tiêu kiểm thử và quan sát trạng thái chuyển động. Về sau, cảm biến này có thể được dùng để:
+
+\begin{itemize}
+  \item kết hợp với odometry trong bài toán ước lượng trạng thái,
+  \item phục vụ localization hoặc sensor fusion,
+  \item đối chiếu giữa điều khiển đầu vào và đáp ứng thực tế của robot.
+\end{itemize}
+
+\section{Cấu trúc package và các thành phần mã nguồn chính}
+\subsection{Cấu trúc package}
+Package \texttt{robot\_arm\_bot} hiện tại có cấu trúc chính:
+
+\begin{itemize}
+  \item \texttt{urdf/}: mô hình robot.
+  \item \texttt{meshes/}: các file STL của bánh và mesh phụ.
+  \item \texttt{launch/}: các launch file.
+  \item \texttt{nodes/}: các node Python.
+  \item \texttt{rviz/}: file cấu hình RViz.
+  \item \texttt{worlds/}: world Gazebo.
+  \item \texttt{report/}: báo cáo LaTeX.
+\end{itemize}
+
+\subsection{Cấu trúc thư mục}
+\begin{lstlisting}[language={}, caption={Cấu trúc thư mục rút gọn}]
+robot_arm_bot/
+├── launch/
+├── meshes/
+├── nodes/
+├── report/
+├── rviz/
+├── tools/
+├── urdf/
+├── worlds/
+├── CMakeLists.txt
+├── package.xml
+├── README.md
+└── .gitignore
+\end{lstlisting}
+
+\subsection{Mô tả các file chính}
+\begin{longtable}{p{4cm}p{10cm}}
+\toprule
+\textbf{File} & \textbf{Vai trò} \\
+\midrule
+\endhead
+\texttt{urdf/robot.urdf} & Mô tả toàn bộ robot, joint, sensor và plugin Gazebo. \\
+\texttt{launch/gazebo\_only.launch.py} & Khởi chạy Gazebo và spawn robot. \\
+\texttt{launch/rviz\_sim.launch.py} & Mở RViz để quan sát robot, TF và LiDAR. \\
+\texttt{launch/controllers.launch.py} & Chạy node sensor, arm, base và tùy chọn keyboard teleop. \\
+\texttt{launch/sim.launch.py} & Launch tổng hợp toàn bộ hệ thống. \\
+\texttt{nodes/base\_controller\_node.py} & Điều khiển đế di động ở mode auto hoặc manual. \\
+\texttt{nodes/arm\_controller\_node.py} & Điều khiển tay máy theo trajectory. \\
+\texttt{nodes/sensors\_node.py} & Giám sát trạng thái các cảm biến chính. \\
+\texttt{nodes/keyboard\_teleop\_node.py} & Nhận phím và publish \texttt{Twist}. \\
+\texttt{worlds/test\_rect.world} & World hình chữ nhật với vật cản để thử sensor. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Mô tả file launch và cấu hình Gazebo}
+Launch tổng hợp \texttt{sim.launch.py} là điểm vào chính của package. File này gọi:
+
+\begin{itemize}
+  \item \texttt{gazebo\_only.launch.py},
+  \item \texttt{controllers.launch.py},
+  \item \texttt{rviz\_sim.launch.py} nếu bật \texttt{start\_rviz:=true}.
+\end{itemize}
+
+Do đó người chấm chỉ cần một lệnh launch là có thể kiểm tra được phần lớn chức năng.
+
+\section{Đồ thị giao tiếp giữa các node và topic trong hệ thống}
+Quan hệ giao tiếp chính:
+
+\begin{itemize}
+  \item \texttt{keyboard\_teleop\_node} $\rightarrow$ \texttt{/cmd\_vel\_input}
+  \item \texttt{base\_controller\_node} $\rightarrow$ \texttt{/cmd\_vel}
+  \item Gazebo planar move plugin $\rightarrow$ \texttt{/odom}
+  \item \texttt{arm\_controller\_node} $\rightarrow$ \texttt{/arm\_controller/command}
+  \item LiDAR plugin $\rightarrow$ \texttt{/scan}
+  \item Camera plugin $\rightarrow$ \texttt{/camera/image\_raw}, \texttt{/camera/camera\_info}
+  \item IMU plugin $\rightarrow$ \texttt{/imu/data}
+  \item \texttt{sensors\_node} $\rightarrow$ \texttt{/sensors/status}
+\end{itemize}
+
+\placeholderfigure{0.85\textwidth}{5.5cm}{
+  \textbf{Hình 6. Sơ đồ node-topic của hệ thống}\\
+  Có thể chèn sơ đồ tự vẽ hoặc ảnh từ rqt\_graph
+}
+
+\section{Kết quả đạt được}
+Sau quá trình hoàn thiện, hệ thống đã đạt được các kết quả chính:
+
+\begin{itemize}
+  \item Robot được mô tả đầy đủ bằng URDF và chạy được trong Gazebo.
+  \item RViz hiển thị được RobotModel, TF và dữ liệu LiDAR.
+  \item Camera publish được ảnh, IMU publish được dữ liệu với tần số cao.
+  \item Đế robot có thể chạy quỹ đạo tự động và nhận điều khiển bàn phím.
+  \item Tay máy 2 khớp chạy được trajectory mẫu.
+  \item Package đã được dọn sạch để phù hợp đẩy lên GitHub.
+\end{itemize}
+
+\placeholderfigure{0.85\textwidth}{5.5cm}{
+  \textbf{Hình 7. Ảnh robot trong RViz hoặc Gazebo}\\
+  Bạn có thể chèn ảnh màn hình kết quả cuối
+}
+
+\section{Khó khăn, lỗi phát sinh và hướng khắc phục}
+\subsection{Lỗi liên quan đến mesh}
+Ban đầu một số file STL ở dạng ASCII, trong khi RViz của môi trường hiện tại chỉ load tốt binary STL. Cách khắc phục là chuyển các STL sang binary và về sau sinh riêng mesh bánh bằng script.
+
+\subsection{Lỗi hiển thị RobotModel trong RViz}
+Trong quá trình cấu hình, RViz từng gặp lỗi thiếu transform hoặc LaserScan chưa có topic đúng. Các lỗi này được khắc phục bằng cách cấu hình lại frame cố định hợp lý, thêm các TF cần thiết, và chỉnh sẵn topic trong file \texttt{display.rviz}.
+
+\subsection{Vấn đề bố trí camera}
+Camera từng bị gắn vào nhánh tay máy làm góc nhìn cúi xuống đất khi khớp 2 chuyển động. Phiên bản cuối cùng chuyển camera về mặt trên thân robot để góc nhìn ổn định hơn khi kiểm thử sensor.
+
+\subsection{Khó khăn khi dọn repo để nộp}
+Quá trình phát triển sinh ra nhiều thư mục tạm như \texttt{build/}, \texttt{install/}, \texttt{log/}, \texttt{\_\_pycache\_\_}. Repo đã được bổ sung \texttt{.gitignore} và hướng dẫn dọn trước khi push lên GitHub.
+
+\section{Kết luận và hướng phát triển}
+Bài toán đã được hoàn thành ở mức phù hợp với yêu cầu giữa kì: hệ robot có thể mô phỏng trong Gazebo, hiển thị trong RViz, có cảm biến hoạt động, có tay máy và có cơ chế điều khiển tương đối đầy đủ.
+
+Hướng phát triển tiếp theo gồm:
+
+\begin{itemize}
+  \item thay plugin chuyển động phẳng bằng mô hình lực học 3 bánh thực hơn,
+  \item thêm \texttt{JointState} hoặc encoder ảo cho từng bánh nếu cần mô phỏng sâu hơn,
+  \item chuẩn hóa camera optical frame,
+  \item bổ sung thuật toán điều hướng hoặc tránh vật cản,
+  \item mở rộng sang \texttt{ros2\_control} hoặc Gazebo mới.
+\end{itemize}
+
+\section{Liên kết mã nguồn và tài liệu}
+Sinh viên có thể điền link GitHub của package tại đây:
+
+\begin{itemize}
+  \item \textbf{GitHub repo:} \url{https://github.com/your-account/robot_arm_bot}
+\end{itemize}
+
+Một số tài liệu tham khảo nên liệt kê khi hoàn thiện bản nộp:
+
+\begin{itemize}
+  \item Tài liệu ROS 2 Humble.
+  \item Tài liệu URDF và robot\_state\_publisher.
+  \item Tài liệu Gazebo ROS plugins.
+  \item Giáo trình môn Lập trình Robot với ROS.
+\end{itemize}
+
+\end{document}
